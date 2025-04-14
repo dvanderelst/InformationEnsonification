@@ -39,8 +39,14 @@ class MyICA:
         self.n_components = None
         self.variance_threshold = None
         self.transformed = None
+        self.non_zero_std_dims = None
 
     def fit(self, data, n_components=None, variance_threshold=None):
+
+        vars = data.std(axis=0)
+        self.non_zero_std_dims = np.where(vars > 0)[0]
+
+        data = data[:, self.non_zero_std_dims]
         if n_components is None and variance_threshold is None:
             raise ValueError("You must provide either n_components or variance_threshold")
 
@@ -66,6 +72,7 @@ class MyICA:
         return self.scaler.inverse_transform(reconstructed)
 
     def project(self, data):
+        data = data[:, self.non_zero_std_dims]
         data_scaled = self.scaler.transform(data)
         transformed = self.ica_model.transform(data_scaled)
         reconstructed = self.ica_model.inverse_transform(transformed)
@@ -73,6 +80,7 @@ class MyICA:
         return transformed, correlation
 
     def project_and_invert(self, data):
+        data = data[:, self.non_zero_std_dims]
         transformed = self.project(data)
         reconstructed = self.invert(transformed)
         correlation = ProcessTools.matrix_correlation(data, reconstructed)

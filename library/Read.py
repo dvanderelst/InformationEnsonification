@@ -73,14 +73,12 @@ def read(filename, directory='data', min_x=-1000, max_x=1000):
     try:
         with open(file_path, 'rb') as file:
             data = pickle.load(file)
-            print(data['data_array'].shape)
             data = select_x_positions(data, lower=min_x, upper=max_x)
             print(file_path, data['description'])
 
             factor = Settings.left_channel_correction
             roll = Settings.left_channel_roll
             data_array = data['data_array']
-            print(data_array.shape)
             data_array = data_array.astype(float)
 
             data_array = data_array.copy()

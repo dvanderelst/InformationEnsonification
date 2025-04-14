@@ -10,43 +10,72 @@ from scipy.stats import multivariate_normal
 import numpy as np
 from scipy.stats import gaussian_kde
 
-def compute_likelihoods(data_matrix, reference_matrix, kde=False, bw_method='scott'):
+
+def compute_likelihoods(data_matrix, reference_matrix):
     """
-    Compute the likelihood of each row in `data_matrix` under a distribution
-    estimated from `reference_matrix`.
+    Compute the likelihood of each row in `data_matrix` under a multivariate
+    Gaussian with:
 
-    If kde == False:
-        - Assume diagonal multivariate Gaussian
-        - Mean and variance estimated from reference_matrix
-        - Covariances are assumed zero (independent dimensions)
+    - Mean estimated from `reference_matrix`
+    - Identity covariance matrix (σ² = 1 for all features, no covariances)
 
-    If kde == True:
-        - Use multivariate KDE with Gaussian kernel
-        - Bandwidth selected by `bw_method` ('scott', 'silverman', or float)
+    Assumes: data has already been whitened (e.g., by ICA or standardization).
     """
 
-    if kde:
-        # KDE expects shape (d, n_samples), hence the transpose
-        kde_model = gaussian_kde(reference_matrix.T, bw_method=bw_method)
-        likelihoods = kde_model.evaluate(data_matrix.T)  # shape: (n_data,)
-        return likelihoods
+    # Estimate only the mean from the reference matrix
+    mu = np.mean(reference_matrix, axis=0)  # shape: (d,)
 
-    else:
-        # Estimate mean and per-dimension variance
-        mu = np.mean(reference_matrix, axis=0)           # shape: (d,)
-        var = np.var(reference_matrix, axis=0, ddof=1)    # shape: (d,)
-        var = np.where(var == 0, 1e-10, var)              # avoid divide-by-zero
+    # Center the data
+    diff = data_matrix - mu  # shape: (n_data, d)
 
-        # Center data
-        diff = data_matrix - mu                           # shape: (n_data, d)
+    # Identity covariance: use squared Euclidean norm
+    norms_squared = np.sum(diff ** 2, axis=1)
 
-        # Diagonal Gaussian likelihood
-        d = data_matrix.shape[1]
-        coeff = 1.0 / np.sqrt((2 * np.pi) ** d * np.prod(var))
-        exponent = -0.5 * np.sum((diff ** 2) / var, axis=1)
-        likelihoods = coeff * np.exp(exponent)            # shape: (n_data,)
+    # Compute likelihood under standard multivariate normal with μ = mu, Σ = I
+    d = data_matrix.shape[1]
+    coeff = (2 * np.pi) ** (-d / 2)
+    likelihoods = coeff * np.exp(-0.5 * norms_squared)
 
-        return likelihoods
+    return likelihoods  # shape: (n_data,)
+
+# def compute_likelihoods(data_matrix, reference_matrix, kde=False, bw_method='scott'):
+#     """
+#     Compute the likelihood of each row in `data_matrix` under a distribution
+#     estimated from `reference_matrix`.
+#
+#     If kde == False:
+#         - Assume diagonal multivariate Gaussian
+#         - Mean and variance estimated from reference_matrix
+#         - Covariances are assumed zero (independent dimensions)
+#
+#     If kde == True:
+#         - Use multivariate KDE with Gaussian kernel
+#         - Bandwidth selected by `bw_method` ('scott', 'silverman', or float)
+#     """
+#
+#     if kde:
+#         # KDE expects shape (d, n_samples), hence the transpose
+#         kde_model = gaussian_kde(reference_matrix.T, bw_method=bw_method)
+#         likelihoods = kde_model.evaluate(data_matrix.T)  # shape: (n_data,)
+#         return likelihoods
+#
+#     else:
+#         # Estimate mean and per-dimension variance
+#         mu = np.mean(reference_matrix, axis=0)           # shape: (d,)
+#         var = np.var(reference_matrix, axis=0, ddof=1)    # shape: (d,)
+#         var = np.where(var == 0, 1e-10, var)          # avoid divide-by-zero
+#         print(var)
+#
+#         # Center data
+#         diff = data_matrix - mu                           # shape: (n_data, d)
+#
+#         # Diagonal Gaussian likelihood
+#         d = data_matrix.shape[1]
+#         coeff = 1.0 / np.sqrt((2 * np.pi) ** d * np.prod(var))
+#         exponent = -0.5 * np.sum((diff ** 2) / var, axis=1)
+#         likelihoods = coeff * np.exp(exponent)            # shape: (n_data,)
+#
+#         return likelihoods
 
 
 
@@ -118,20 +147,15 @@ def flatten_data_array(data_array, concatenate=True):
     reshaped = np.concatenate([reshaped[..., 0], reshaped[..., 1]], axis=-1)
     return reshaped
 
-def unflatten(flat_array, data_array):
-    """
-    Reshapes a flat array of length N = prod(data_array.shape[:-2])
-    back into shape (*data_array.shape[:-2]).
-
-    Parameters:
-        flat_array : (n,) array
-        data_array : reference array with known shape
-
-    Returns:
-        reshaped array with shape: (*data_array.shape[:-2],)
-    """
-    target_shape = data_array.shape[:-2]
-    return flat_array.reshape(target_shape)
+def unflatten(flat_array, data_array, features=None, depth=None, squeeze=False):
+    if features is None: features = data_array.shape[-2]
+    target_shape = np.array(list(data_array.shape[:-2]) + [features])
+    target_size = np.prod(target_shape)
+    if depth is None: depth = int(flat_array.size / target_size)
+    target_shape = np.array(list(data_array.shape[:-2]) + [features, depth])
+    result = flat_array.reshape(target_shape)
+    if squeeze: result = np.squeeze(result)
+    return result
 
 
 def make_test_matrix(reference_array, mode='row'):
