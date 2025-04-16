@@ -1,3 +1,6 @@
+import matplotlib
+matplotlib.use('TkAgg')
+
 from R12 import RobotBat
 from R12 import PushOver as Message
 from library import Utils
@@ -13,15 +16,15 @@ import random
 ############## SET POSITION PARAMETERS HERE
 pitch = 0
 repeats = 10
-x_positions = np.linspace(-300, 750, 31)
+x_positions = np.linspace(-500, 500, 51)
 y_positions = np.asarray([0])#np.asarray([-150, -100, -50, 0]) #np.linspace(-100, 100, 17)
 z_position = 420
-yaw_positions = np.asarray([90])
-file_name = 'TestB'
-description = 'Some test, without wooden disk'
+yaw_positions = np.asarray([60])
+file_name = 'SetB'
+description = 'Single pole D'
 ping_interval = 25
 robot_verbose = False
-wait_time = 3
+wait_time = 15
 ###########################################
 
 script_text = inspect.getsource(sys.modules[__name__])

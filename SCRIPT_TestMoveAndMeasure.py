@@ -1,14 +1,18 @@
+import matplotlib
+matplotlib.use('TkAgg')
+
+
 from R12 import RobotBat
 from matplotlib import pyplot as plt
 
 measure = True
 move = True
 
-world_x = 750
+world_x = 500
 world_y = 0
 world_z = 420
 world_pitch = 0
-world_yaw = 90
+world_yaw = 60
 
 R = RobotBat.RobotBat(connect_robot=move, connect_sonar=True)
 if move: R.set_position(world_x, world_y, world_z, world_yaw, world_pitch)

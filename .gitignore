@@ -4,3 +4,5 @@
 data/
 
 old/
+
+library/__pycache__/
