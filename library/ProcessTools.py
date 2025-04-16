@@ -5,7 +5,7 @@ import numpy as np
 from scipy import stats
 from scipy.stats import gaussian_kde
 from sklearn.feature_selection import mutual_info_classif
-
+from scipy.special import logsumexp
 
 def fit_and_plot_linear_model(x, y, show_ci=True):
     """
@@ -61,7 +61,7 @@ def fit_and_plot_linear_model(x, y, show_ci=True):
     }
 
 
-def plot_component_residual_distributions(residuals, group_size=5, max_groups=None, bins=100, cols=2):
+def plot_component_residuals(residuals, group_size=5, max_groups=None, bins=100, cols=2):
     """
     Plots KDEs of residuals for components in groups using a 2D grid layout.
     Parameters:
@@ -145,51 +145,40 @@ def compute_mutual_information(transformed1, transformed2, random_state=0):
     return mi
 
 
-def gaussian_likelihood(measurements_pca, reference_pca, return_log=False, set_var=None):
-    """
-    Estimate likelihoods of `measurements_pca` under a multivariate Gaussian
-    with diagonal covariance estimated from `reference_pca`.
 
-    Assumes features are independent (no covariance), and normally distributed.
+def likelihood_matrix(measurements, references, noise_std, return_log=False):
+    """
+    Compute the likelihood matrix P(measurement_i | reference_j) under
+    a diagonal Gaussian model with fixed noise_std per component.
 
     Parameters:
-        measurements_pca: array (n_measurements, n_components)
-        reference_pca: array (n_reference_samples, n_components)
-        return_log: if True, return log-likelihoods
+        measurements: (n, d) array
+        references: (m, d) array
+        noise_std: (d,) array
+        return_log: whether to return log-likelihoods
 
     Returns:
-        (n_measurements,) array of likelihoods or log-likelihoods
+        likelihoods: (n, m) array
     """
-    mu = np.mean(reference_pca, axis=0)  # shape: (n_components,)
-    var = np.var(reference_pca, axis=0, ddof=1)  # shape: (n_components,)
-    if set_var is not None: var = np.ones_like(var) * set_var
-    var = np.where(var == 0, 1e-10, var)  # avoid divide-by-zero
-    diff = measurements_pca - mu  # shape: (n_measurements, n_components)
-    squared_mahalanobis = np.sum((diff ** 2) / var, axis=1)  # shape: (n_measurements,)
-    d = measurements_pca.shape[1]
+    n, d = measurements.shape
+    m = references.shape[0]
+    var = noise_std ** 2
+    var = np.where(var == 0, 1e-10, var)
+
+    # Reshape for broadcasting
+    diff = measurements[:, None, :] - references[None, :, :]  # shape: (n, m, d)
+    squared_mahalanobis = np.sum((diff ** 2) / var, axis=2)   # shape: (n, m)
+
     log_coeff = -0.5 * (d * np.log(2 * np.pi) + np.sum(np.log(var)))
-    log_likelihood = log_coeff - 0.5 * squared_mahalanobis
-    return log_likelihood if return_log else np.exp(log_likelihood)
+    log_likelihoods = log_coeff - 0.5 * squared_mahalanobis
 
-
-def kde_likelihood(measurements_pca, reference_pca, bw_method='scott', return_log=False):
-    """
-    Estimate likelihoods of `measurements_pca` under a product of 1D KDEs,
-    where each KDE is fit to a column of `reference_pca`.
-
-    Assumes independent PCA components (diagonal structure).
-    """
-    n_components = reference_pca.shape[1]
-    n_measurements = measurements_pca.shape[0]
-    # Fit KDE per component (column)
-    kdes = [gaussian_kde(reference_pca[:, i], bw_method=bw_method) for i in range(n_components)]
-    # Evaluate log densities to avoid underflow
-    log_likelihoods = np.zeros((n_measurements, n_components))
-    for i, kde in enumerate(kdes):
-        log_likelihoods[:, i] = np.log(kde.evaluate(measurements_pca[:, i]))
-    # Sum across dimensions (since log P(x) = sum log P_j(x_j))
-    total_log_likelihoods = np.sum(log_likelihoods, axis=1)
-    return total_log_likelihoods if return_log else np.exp(total_log_likelihoods)
+    if return_log:
+        marginal_likelihoods = logsumexp(log_likelihoods, axis=1) - np.log(log_likelihoods.shape[1])
+        return log_likelihoods, marginal_likelihoods
+    else:
+        likelihoods = np.exp(log_likelihoods)
+        marginal_likelihoods = np.mean(likelihoods, axis=1)
+        return likelihoods, marginal_likelihoods
 
 
 def remove_constant_columns(data):
