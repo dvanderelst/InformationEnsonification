@@ -1,11 +1,152 @@
 import math
-
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy import stats
-from scipy.stats import gaussian_kde
-from sklearn.feature_selection import mutual_info_classif
 from scipy.special import logsumexp
+import matplotlib.cm as cm
+
+
+def check_shape(arr, expected_shape, msg="Shape mismatch: expected {}, got {}"):
+    """
+    Check if the array has the expected shape.
+
+    Parameters:
+        arr (np.ndarray): The array to check.
+        expected_shape (tuple): The expected shape.
+        msg (str): The error message template. Use `{}` to insert shapes.
+
+    Raises:
+        ValueError: If the shape doesn't match.
+    """
+    if not isinstance(arr, np.ndarray):
+        raise TypeError(f"Expected a numpy array, got {type(arr)}")
+
+    if arr.shape != expected_shape:
+        raise ValueError(msg.format(expected_shape, arr.shape))
+
+
+class Reshaper:
+    def __init__(self, data_array=None):
+        self.dimension_order = ['x', 'y', 'yaw', 'repeats', 'samples', 'ears']
+        self.n_x_positions = None
+        self.n_y_positions = None
+        self.n_yaw_positions = None
+        self.repeats = None
+        self.samples = None
+        self.n_ears = None
+        self.n_components = None
+        if data_array is not None: self.set_dimensions(data_array)
+
+    def get_dimension_index(self, name):
+        return self.dimension_order.index(name)
+
+    def get_dimension(self, name):
+        if name == 'x': return self.n_x_positions
+        if name == 'y': return self.n_y_positions
+        if name == 'yaw': return self.n_yaw_positions
+        if name == 'repeats': return self.repeats
+        if name == 'samples': return self.samples
+        if name == 'ears': return self.n_ears
+        if name == 'components': return self.n_components
+
+    def set_components(self, value):
+        self.n_components = value
+
+    def set_dimensions(self, data_array):
+        shape = data_array.shape
+        self.n_x_positions = shape[self.get_dimension_index('x')]
+        self.n_y_positions = shape[self.get_dimension_index('y')]
+        self.n_yaw_positions = shape[self.get_dimension_index('yaw')]
+        self.repeats = shape[self.get_dimension_index('repeats')]
+        self.samples = shape[self.get_dimension_index('samples')]
+        self.n_ears = shape[self.get_dimension_index('ears')]
+
+    def get_position_dimensions(self):
+        return self.n_x_positions, self.n_y_positions, self.n_yaw_positions
+
+    def get_n_positions(self):
+        dimensions = np.array(self.get_position_dimensions())
+        n = np.prod(dimensions)
+        return n
+
+    def get_within_position_dimensions(self):
+        return self.repeats, self.samples, self.n_ears
+
+    def flatten_data_array(self, data_array):
+        new_array = data_array.reshape(-1, *(self.samples, self.n_ears))
+        new_array = np.concatenate([new_array[..., 0], new_array[..., 1]], axis=-1)
+        return new_array
+
+    def unflatten_transformed(self, transformed, average_repeats=False):
+        n_positions = self.get_n_positions()
+        repeats = self.repeats
+        expected_shape = (n_positions * repeats, self.n_components)
+        check_shape(transformed, expected_shape)
+        new_shape = self.get_position_dimensions() + (self.repeats, self.n_components)
+        new_array = np.reshape(transformed, new_shape)
+        repeat_dimension_index = len(self.get_position_dimensions())  # Get the location of the repeat index in current result
+        if average_repeats: new_array = np.mean(new_array, axis=repeat_dimension_index)
+        return new_array
+
+    def unflatten_array(self, array):
+        array = np.copy(array)
+        shape = self.get_position_dimensions()
+        array = np.reshape(array, shape)
+        return array
+
+
+def create_maps(data_array1, data_array2, ys=None, yaws=None):
+    if ys is not None: data_array1 = data_array1[:, ys, :, :, :, :]
+    if yaws is not None: data_array1 = data_array1[:, :, yaws, :, :, :]
+    means_set1 = np.mean(data_array1, axis=(1, 2, 3))
+    mean_set1L = means_set1[:, :, 0]
+    mean_set1R = means_set1[:, :, 1]
+
+    # concatenate the two sets
+    all = np.concatenate([mean_set1L, mean_set1R], axis=0)
+    mn = np.min(all)
+    mx = np.max(all)
+
+    if ys is not None: data_array2 = data_array2[:, ys, :, :, :, :]
+    if yaws is not None: data_array2 = data_array2[:, :, yaws, :, :, :]
+    means_set2 = np.mean(data_array2, axis=(1, 2, 3))
+    mean_set2L = means_set2[:, :, 0]
+    mean_set2R = means_set2[:, :, 1]
+
+    diffL = mean_set1L - mean_set2L
+    diffR = mean_set1R - mean_set2R
+
+    plt.figure()
+    plt.subplot(3, 2, 1)
+    plt.imshow(mean_set1L)
+    plt.clim(mn, mx)
+    plt.colorbar()
+    plt.title('Set 1 L')
+    plt.subplot(3, 2, 2)
+    plt.imshow(mean_set1R)
+    plt.clim(mn, mx)
+    plt.colorbar()
+    plt.title('Set 1 R')
+    plt.subplot(3, 2, 3)
+    plt.imshow(mean_set2L)
+    plt.clim(mn, mx)
+    plt.colorbar()
+    plt.title('Set 2 L')
+    plt.subplot(3, 2, 4)
+    plt.imshow(mean_set2R)
+    plt.clim(mn, mx)
+    plt.colorbar()
+    plt.title('Set 2 R')
+    plt.subplot(3, 2, 5)
+    plt.imshow(diffL)
+    plt.colorbar()
+    plt.title('Diff L')
+    plt.subplot(3, 2, 6)
+    plt.imshow(diffR)
+    plt.colorbar()
+    plt.title('Diff R')
+    plt.tight_layout()
+
 
 def fit_and_plot_linear_model(x, y, show_ci=True):
     """
@@ -71,6 +212,7 @@ def plot_component_residuals(residuals, group_size=5, max_groups=None, bins=100,
         bins: number of histogram bins if hist is used instead of KDE
         cols: number of subplot columns
     """
+    residuals = np.copy(residuals)
     n_components = residuals.shape[0]
     n_groups = (n_components + group_size - 1) // group_size
     if max_groups is not None:
@@ -99,51 +241,16 @@ def plot_component_residuals(residuals, group_size=5, max_groups=None, bins=100,
 
 
 def get_component_residuals(transformed):
-    """
-    Extracts residuals (measurement - local mean) for each component across all repeats,
-    collapsing across other dimensions (e.g., spatial position, yaw, ear).
-    Parameters:
-        transformed: ndarray of shape (..., n_repeats, n_components, n_ears)
-    Returns:
-        residual_matrix: ndarray of shape (n_components, total_repeat_samples)
-    """
-    # Assume: repeats and components are next-to-last and second-to-last dims
-    *prefix_dims, n_repeats, n_components, n_ears = transformed.shape
-    # Move relevant axes to the front for reshaping
-    data = transformed.reshape(-1, n_repeats, n_components, n_ears)  # shape: (N, R, C, E)
+    # This function assumes that the last dimension is the component dimensions
+    n = transformed.shape[-1]
     all_residuals = []
-    for ear in range(n_ears):
-        ear_data = data[:, :, :, ear]  # shape: (N, R, C)
-        # Compute per-location mean across repeats
-        mean_per_location = np.mean(ear_data, axis=1, keepdims=True)  # shape: (N, 1, C)
-        # Residuals: subtract per-location mean
-        residuals = ear_data - mean_per_location  # shape: (N, R, C)
-        # Transpose and reshape to (C, N*R)
-        residual_matrix = residuals.transpose(2, 0, 1).reshape(n_components, -1)
-        all_residuals.append(residual_matrix)
-    # Concatenate across ears (along samples axis)
-    return np.concatenate(all_residuals, axis=1)  # shape: (n_components, total_samples)
-
-
-def compute_mutual_information(transformed1, transformed2, random_state=0):
-    """
-    Computes mutual information between each component and the binary class label
-    (0 = situation 1, 1 = situation 2).
-
-    Parameters:
-        transformed1: ndarray of shape (n_samples1, n_components)
-        transformed2: ndarray of shape (n_samples2, n_components)
-        random_state: seed for reproducibility
-
-    Returns:
-        mi: ndarray of shape (n_components,), mutual information for each component
-    """
-    X = np.vstack([transformed1, transformed2])
-    y = np.array([0] * len(transformed1) + [1] * len(transformed2))
-
-    mi = mutual_info_classif(X, y, discrete_features=False, random_state=random_state)
-    return mi
-
+    for i in range(n):
+        values = transformed[..., i]
+        residuals = values - np.mean(values)
+        all_residuals.append(residuals)
+    all_residuals = np.array(all_residuals)
+    sds = np.std(all_residuals, axis=1)
+    return all_residuals, sds
 
 
 def likelihood_matrix(measurements, references, noise_std, return_log=False):
@@ -160,6 +267,33 @@ def likelihood_matrix(measurements, references, noise_std, return_log=False):
     Returns:
         likelihoods: (n, m) array
     """
+    measurements = np.copy(measurements)
+    references = np.copy(references)
+
+    measurement_shape = measurements.shape
+    n_dims_measurement = len(measurement_shape)
+
+    references_shape = references.shape
+    n_dims_references = len(references_shape)
+
+    internals = {}
+
+    if n_dims_measurement > 2:
+        # assume that the last dimension is the component dimension
+        # reshape to (n, d)
+        all_but_last = measurement_shape[:-1]
+        new_rows = np.prod(all_but_last)
+        measurements = np.reshape(measurements, (new_rows, -1))
+        internals['ms'] = measurements
+
+    if n_dims_references > 2:
+        # assume that the last dimension is the component dimension
+        # reshape to (m, d)
+        all_but_last = references_shape[:-1]
+        new_rows = np.prod(all_but_last)
+        references = np.reshape(references, (new_rows, -1))
+        internals['rf'] = references
+
     n, d = measurements.shape
     m = references.shape[0]
     var = noise_std ** 2
@@ -167,18 +301,19 @@ def likelihood_matrix(measurements, references, noise_std, return_log=False):
 
     # Reshape for broadcasting
     diff = measurements[:, None, :] - references[None, :, :]  # shape: (n, m, d)
-    squared_mahalanobis = np.sum((diff ** 2) / var, axis=2)   # shape: (n, m)
+    squared_mahalanobis = np.sum((diff ** 2) / var, axis=2)  # shape: (n, m)
 
     log_coeff = -0.5 * (d * np.log(2 * np.pi) + np.sum(np.log(var)))
     log_likelihoods = log_coeff - 0.5 * squared_mahalanobis
-
+    internals['ll'] = log_likelihoods
     if return_log:
         marginal_likelihoods = logsumexp(log_likelihoods, axis=1) - np.log(log_likelihoods.shape[1])
-        return log_likelihoods, marginal_likelihoods
+        return marginal_likelihoods, internals
     else:
         likelihoods = np.exp(log_likelihoods)
         marginal_likelihoods = np.mean(likelihoods, axis=1)
-        return likelihoods, marginal_likelihoods
+        internals['lh'] = likelihoods
+        return marginal_likelihoods, internals
 
 
 def remove_constant_columns(data):
@@ -202,19 +337,8 @@ def matrix_correlation(a, b, verbose=False):
     return np.mean(corrs) if corrs else np.nan  # return nan if nothing valid
 
 
-def flatten_data_array(data_array, concatenate=True):
-    reshaped = data_array.reshape(-1, *data_array.shape[-2:])
-    if not concatenate: return reshaped
-    reshaped = np.concatenate([reshaped[..., 0], reshaped[..., 1]], axis=-1)
-    return reshaped
-
-
-def unflatten(flat_array, data_array, features=None, depth=None, squeeze=False):
-    if features is None: features = data_array.shape[-2]
-    target_shape = np.array(list(data_array.shape[:-2]) + [features])
-    target_size = np.prod(target_shape)
-    if depth is None: depth = int(flat_array.size / target_size)
-    target_shape = np.array(list(data_array.shape[:-2]) + [features, depth])
-    result = flat_array.reshape(target_shape)
-    if squeeze: result = np.squeeze(result)
-    return result
+def plot_mat_lines(data):
+    cmap = cm.get_cmap('viridis', data.shape[1])
+    for i in range(data.shape[1]):
+        color = cmap(i)
+        plt.plot(data[:, i], label=f'Column {i}', color=color)

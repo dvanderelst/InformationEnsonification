@@ -19,12 +19,12 @@ repeats = 10
 x_positions = np.linspace(-500, 500, 51)
 y_positions = np.asarray([0])#np.asarray([-150, -100, -50, 0]) #np.linspace(-100, 100, 17)
 z_position = 420
-yaw_positions = np.asarray([60])
-file_name = 'SetB'
-description = 'Single pole D'
-ping_interval = 25
+yaw_positions = np.asarray([30, 60, 90, 120, 150])
+file_name = 'SetD'
+description = 'Two poles, no disk'
+ping_interval = 50
 robot_verbose = False
-wait_time = 15
+wait_time = 30
 ###########################################
 
 script_text = inspect.getsource(sys.modules[__name__])
@@ -100,6 +100,7 @@ try:
         success_array[x_index, y_index, yaw_index] = move_result
 
         # Now do the actual measurements
+        time.sleep(1)
         for i in range(repeats):
             print('Measurement ' + str(i + 1) + ' of ' + str(repeats))
             delay = random.uniform(0.1, 0.25)

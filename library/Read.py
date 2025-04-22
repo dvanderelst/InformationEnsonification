@@ -4,7 +4,8 @@ import numpy as np
 from library import Settings
 from natsort import natsorted
 
-def get_repeats(set_array, linear_index = None, x_index = None, y_index = None, yaw_index = None):
+
+def get_repeats(set_array, linear_index=None, x_index=None, y_index=None, yaw_index=None):
     if linear_index is not None:
         # Convert linear index to multidimensional indices using the first 3 of set_array
         x_index = linear_index // (set_array.shape[1] * set_array.shape[2])
@@ -16,7 +17,6 @@ def get_repeats(set_array, linear_index = None, x_index = None, y_index = None, 
     selected1 = selected1.T
     selected2 = selected2.T
     return selected1, selected2
-
 
 
 def extract_sample_window(set_array, lower=None, upper=None):
@@ -34,6 +34,7 @@ def extract_sample_window(set_array, lower=None, upper=None):
     if n_dims == 5:
         set_array = set_array[:, :, :, lower:upper, :]
         return set_array
+
 
 def extract_x_window(data, lower=None, upper=None):
     data = data.copy()
@@ -121,7 +122,7 @@ def read_set(filename, directory='data', min_x=-1000, max_x=1000):
             data_array = data_array.copy()
             channel0 = data_array[:, :, :, :, :, 0]
             channel0 = channel0 * factor
-            channel0 = np.roll(channel0, roll , axis=4)
+            channel0 = np.roll(channel0, roll, axis=4)
             data_array[:, :, :, :, :, 0] = channel0
 
             # Average across repeats
@@ -140,37 +141,31 @@ def read_set(filename, directory='data', min_x=-1000, max_x=1000):
     except Exception as e:
         print(f"An error occurred: {e}")
 
-
-
-
-def normalize_array(set_array):
-    # make a copy of the array
-    set_array = set_array.copy()
-    nr_x_positions = set_array.shape[0]
-    nr_y_positions = set_array.shape[1]
-    nr_yaw_positions = set_array.shape[2]
-    repeats = set_array.shape[3]
-
-    for i in range(nr_x_positions):
-        for j in range(nr_y_positions):
-            for k in range(nr_yaw_positions):
-                for r in range(repeats):
-                    selected1  = set_array[i, j, k, r, :, 0]
-                    selected2 = set_array[i, j, k, r, :, 1]
-
-
-
-                    selected1 = selected1 - np.min(selected1)
-                    selected2 = selected2 - np.min(selected2)
-
-                    #selected1 = selected1 / np.max(selected1)
-                    #selected2 = selected2 / np.max(selected2)
-                    #     selected2[selected2 < noise_floor] = noise_floor
-
-                    set_array[i, j, k, r, :, 0] = selected1
-                    set_array[i, j, k, r, :, 1] = selected2
-
-    return set_array
-
-
-
+# def normalize_array(set_array):
+#     # make a copy of the array
+#     set_array = set_array.copy()
+#     nr_x_positions = set_array.shape[0]
+#     nr_y_positions = set_array.shape[1]
+#     nr_yaw_positions = set_array.shape[2]
+#     repeats = set_array.shape[3]
+#
+#     for i in range(nr_x_positions):
+#         for j in range(nr_y_positions):
+#             for k in range(nr_yaw_positions):
+#                 for r in range(repeats):
+#                     selected1  = set_array[i, j, k, r, :, 0]
+#                     selected2 = set_array[i, j, k, r, :, 1]
+#
+#
+#
+#                     selected1 = selected1 - np.min(selected1)
+#                     selected2 = selected2 - np.min(selected2)
+#
+#                     #selected1 = selected1 / np.max(selected1)
+#                     #selected2 = selected2 / np.max(selected2)
+#                     #     selected2[selected2 < noise_floor] = noise_floor
+#
+#                     set_array[i, j, k, r, :, 0] = selected1
+#                     set_array[i, j, k, r, :, 1] = selected2
+#
+#     return set_array
