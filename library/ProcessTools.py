@@ -2,8 +2,48 @@ import math
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy import stats
-from scipy.special import logsumexp
 import matplotlib.cm as cm
+from scipy.stats import gaussian_kde
+from scipy.special import logsumexp
+from scipy.interpolate import interp1d
+from scipy.ndimage import gaussian_filter
+
+
+def plot_matrix(x_pos, yaw_pos, matrix, figsize=None, limits=None):
+    matrix = np.copy(matrix)
+    matrix = np.flipud(matrix)
+    x_pos = np.asarray(x_pos)
+    yaw_pos = np.asarray(yaw_pos)
+    matrix = np.asarray(matrix)
+
+    xlabel = 'X Position'
+    ylabel = 'Yaw (deg)'
+
+    extent = [yaw_pos[0], yaw_pos[-1], x_pos[-1], x_pos[0]]
+    if figsize is None: figsize = (8, 5)
+    fig, ax = plt.subplots(figsize=figsize)
+
+    if limits is not None:
+        im = ax.imshow(matrix, aspect='auto', origin='lower', extent=extent, vmin=0, vmax=1)
+    else:
+        im = ax.imshow(matrix, aspect='auto', origin='lower', extent=extent)
+
+    ax.set_xlabel(ylabel)  # yaw is horizontal
+    ax.set_ylabel(xlabel)  # x is vertical
+    plt.colorbar(im, ax=ax, label='Value')
+
+    # Sample yaw ticks (horizontal axis)
+    yaw_ticks = np.linspace(yaw_pos[1], yaw_pos[-2], 7)
+    arrows_y = [0] * len(yaw_ticks)  # y position for arrows
+    arrow_length = 50
+
+    dx = np.sin(np.deg2rad(yaw_ticks)) * arrow_length
+    dy = -np.cos(np.deg2rad(yaw_ticks)) * arrow_length
+    ax.quiver(yaw_ticks, arrows_y, dx, dy, width=0.005, color='white', scale=None, angles = yaw_ticks - 90)
+    plt.tight_layout()
+    #plt.show()
+
+
 
 
 def check_shape(arr, expected_shape, msg="Shape mismatch: expected {}, got {}"):
@@ -88,6 +128,18 @@ class Reshaper:
         if average_repeats: new_array = np.mean(new_array, axis=repeat_dimension_index)
         return new_array
 
+    def unflatten_reconstructed(self, reconstructed, average_repeats=False):
+        n_positions = self.get_n_positions()
+        repeats = self.repeats
+        expected_shape = (n_positions * repeats, self.samples * 2)
+        check_shape(reconstructed, expected_shape)
+        new_shape = self.get_position_dimensions() + (self.repeats, self.samples * 2)
+        new_array = np.reshape(reconstructed, new_shape)
+        repeat_dimension_index = len(self.get_position_dimensions())  # Get the location of the repeat index in current result
+        if average_repeats: new_array = np.mean(new_array, axis=repeat_dimension_index)
+        return new_array
+
+
     def unflatten_array(self, array):
         array = np.copy(array)
         shape = self.get_position_dimensions()
@@ -138,14 +190,18 @@ def create_maps(data_array1, data_array2, ys=None, yaws=None):
     plt.colorbar()
     plt.title('Set 2 R')
     plt.subplot(3, 2, 5)
-    plt.imshow(diffL)
+    plt.imshow(np.abs(diffL))
     plt.colorbar()
     plt.title('Diff L')
     plt.subplot(3, 2, 6)
-    plt.imshow(diffR)
+    plt.imshow(np.abs(diffR))
     plt.colorbar()
     plt.title('Diff R')
+    # plt.subplot(4, 2, 7)
+    # plt.plot(np.mean(np.abs(diffL), axis=1), label='Mean Diff L')
+
     plt.tight_layout()
+    plt.show()
 
 
 def fit_and_plot_linear_model(x, y, show_ci=True):
@@ -253,6 +309,159 @@ def get_component_residuals(transformed):
     return all_residuals, sds
 
 
+
+
+def precompute_kde_grid(residuals, x_min=-5, x_max=5, num_points=1000):
+    """
+    Precompute KDE on a fixed grid for fast interpolation.
+
+    Parameters:
+        residuals: (n_samples,) array
+        x_min, x_max: range for the interpolation grid
+        num_points: number of points on the grid
+
+    Returns:
+        interp_func: interpolator for fast KDE evaluation
+    """
+    kde = gaussian_kde(residuals)
+    grid_x = np.linspace(x_min, x_max, num_points)
+    grid_y = kde.evaluate(grid_x)
+    # Avoid exactly zero densities (safe for logs later)
+    grid_y = np.clip(grid_y, 1e-300, None)
+    return interp1d(grid_x, grid_y, bounds_error=False, fill_value="extrapolate")
+
+
+def likelihood_matrix_empirical(measurements, references, residuals_per_component, return_log=False):
+    """
+    Compute the likelihood matrix P(measurement_i | reference_j) under an empirical noise model
+    using fast interpolation on precomputed KDE grids.
+
+    Parameters:
+        measurements: (n, d) array
+        references: (m, d) array
+        residuals_per_component: (d, n_samples) array of empirical residuals
+        return_log: whether to return log-likelihoods
+        x_min, x_max, num_points: parameters for precomputed KDE grids
+
+    Returns:
+        marginal_likelihoods: (n,) array
+        internals: dictionary with intermediate results
+    """
+    x_min = np.min(residuals_per_component)
+    x_max = np.max(residuals_per_component)
+    num_points = 1000
+    measurements = np.copy(measurements)
+    references = np.copy(references)
+    internals = {}
+
+    measurement_shape = measurements.shape
+    references_shape = references.shape
+
+    if len(measurement_shape) > 2:
+        measurements = measurements.reshape(-1, measurement_shape[-1])
+
+    if len(references_shape) > 2:
+        references = references.reshape(-1, references_shape[-1])
+
+    n, d = measurements.shape
+    m = references.shape[0]
+
+    # Precompute KDE interpolators per component
+    kde_interpolators = []
+    for i in range(d):
+        interp_func = precompute_kde_grid(residuals_per_component[i], x_min, x_max, num_points)
+        kde_interpolators.append(interp_func)
+
+    # Compute differences
+    diff = measurements[:, None, :] - references[None, :, :]  # shape: (n, m, d)
+
+    # Evaluate fast interpolated densities
+    log_likelihoods = np.zeros((n, m))
+    for i in range(d):
+        flattened = diff[:, :, i].reshape(-1)
+        densities = kde_interpolators[i](flattened)
+        densities = np.clip(densities, 1e-300, None)
+        log_density = np.log(densities).reshape(n, m)
+        log_likelihoods += log_density
+
+    internals['log_likelihoods'] = log_likelihoods
+
+    if return_log:
+        marginal_likelihoods = logsumexp(log_likelihoods, axis=1) - np.log(m)
+        return marginal_likelihoods, internals
+    else:
+        likelihoods = np.exp(log_likelihoods)
+        marginal_likelihoods = np.mean(likelihoods, axis=1)
+        internals['likelihoods'] = likelihoods
+        return marginal_likelihoods, internals
+
+
+# def likelihood_matrix_empirical(measurements, references, residuals_per_component, return_log=False):
+#     """
+#     Compute the likelihood matrix P(measurement_i | reference_j) under an empirical noise model.
+#
+#     Parameters:
+#         measurements: (n, d) array
+#         references: (m, d) array
+#         residuals_per_component: list or array of (d, n_samples) empirical residuals
+#         return_log: whether to return log-likelihoods
+#
+#     Returns:
+#         marginal_likelihoods: (n,) array
+#         internals: dictionary with intermediate results
+#     """
+#     measurements = np.copy(measurements)
+#     references = np.copy(references)
+#     internals = {}
+#
+#     measurement_shape = measurements.shape
+#     references_shape = references.shape
+#
+#     if len(measurement_shape) > 2:
+#         measurements = measurements.reshape(-1, measurement_shape[-1])
+#
+#     if len(references_shape) > 2:
+#         references = references.reshape(-1, references_shape[-1])
+#
+#     n, d = measurements.shape
+#     m = references.shape[0]
+#
+#     # Precompute KDEs per component
+#     kdes = []
+#     for i in range(d):
+#         kde = gaussian_kde(residuals_per_component[i])
+#         kdes.append(kde)
+#     print('done estimating KDEs')
+#
+#     # Compute differences
+#     diff = measurements[:, None, :] - references[None, :, :]  # shape: (n, m, d)
+#
+#     # Evaluate log likelihoods component-wise
+#     log_likelihoods = np.zeros((n, m))
+#     for i in range(d):
+#         print(i)
+#         # Evaluate the KDE for each residual at component i
+#         # Flatten diff[:, :, i] to (n*m,), evaluate, then reshape
+#         flattened = diff[:, :, i].reshape(-1)
+#         # Evaluate KDE (density estimate)
+#         densities = kdes[i].evaluate(flattened)
+#         densities = np.clip(densities, 1e-300, None)  # Avoid log(0)
+#         log_density = np.log(densities).reshape(n, m)
+#         # Sum log densities across components
+#         log_likelihoods += log_density
+#
+#     internals['log_likelihoods'] = log_likelihoods
+#
+#     if return_log:
+#         marginal_likelihoods = logsumexp(log_likelihoods, axis=1) - np.log(m)
+#         return marginal_likelihoods, internals
+#     else:
+#         likelihoods = np.exp(log_likelihoods)
+#         marginal_likelihoods = np.mean(likelihoods, axis=1)
+#         internals['likelihoods'] = likelihoods
+#         return marginal_likelihoods, internals
+
+
 def likelihood_matrix(measurements, references, noise_std, return_log=False):
     """
     Compute the likelihood matrix P(measurement_i | reference_j) under
@@ -342,3 +551,20 @@ def plot_mat_lines(data):
     for i in range(data.shape[1]):
         color = cmap(i)
         plt.plot(data[:, i], label=f'Column {i}', color=color)
+
+
+
+
+def smooth_2d(matrix, sigma=1.0, mode='reflect'):
+    """
+    Apply 2D Gaussian smoothing to a matrix.
+
+    Parameters:
+        matrix (np.ndarray): 2D input array to be smoothed.
+        sigma (float): Standard deviation of the Gaussian kernel.
+        mode (str): How to handle boundaries. Options include 'reflect', 'constant', 'nearest', 'mirror', 'wrap'.
+
+    Returns:
+        np.ndarray: Smoothed matrix.
+    """
+    return gaussian_filter(matrix, sigma=sigma, mode=mode)

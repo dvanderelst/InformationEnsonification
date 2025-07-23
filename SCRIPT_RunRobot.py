@@ -1,5 +1,5 @@
-import matplotlib
-matplotlib.use('TkAgg')
+# import matplotlib
+# matplotlib.use('TkAgg')
 
 from R12 import RobotBat
 from R12 import PushOver as Message
@@ -14,18 +14,23 @@ import easygui
 import random
 
 ############## SET POSITION PARAMETERS HERE
+run = True
 pitch = 0
 repeats = 10
-x_positions = np.linspace(-500, 500, 51)
-y_positions = np.asarray([0])#np.asarray([-150, -100, -50, 0]) #np.linspace(-100, 100, 17)
-z_position = 420
-yaw_positions = np.asarray([30, 60, 90, 120, 150])
-file_name = 'SetD'
-description = 'Two poles, no disk'
+x_positions = np.linspace(-1000, 200, 41)
+y_positions = np.asarray([0])  # np.asarray([-150, -100, -50, 0]) #np.linspace(-100, 100, 17)
+z_position = 460
+yaw_positions = np.linspace(240, 300, 11)
+# pole = 'B'
+# side = '1'
+# replication = 2
 ping_interval = 50
 robot_verbose = False
 wait_time = 30
+description = 'Set_TargetA1Rep1'
+file_name = 'Set_TargetA1Rep1'
 ###########################################
+#file_name = f'P{pole}S{side}R{replication}'
 
 script_text = inspect.getsource(sys.modules[__name__])
 
@@ -57,6 +62,8 @@ last_index = 0
 parameters = [combinations, pitch, y_extents, z_extents]
 existing_matches, existing_data = Utils.check_existing_matches(full_file_name, parameters)
 
+if not run: sys.exit()
+
 if existing_matches:
     action = Utils.ask_action()
     if action == 'Stop script':
@@ -66,7 +73,6 @@ if existing_matches:
         data_array = existing_data['data_array']
         success_array = existing_data['success_array']
         last_index = existing_data['last_index']
-
 
 # Ask whether to start...
 #
