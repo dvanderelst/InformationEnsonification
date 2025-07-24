@@ -39,112 +39,9 @@ def plot_matrix(x_pos, yaw_pos, matrix, figsize=None, limits=None):
 
     dx = np.sin(np.deg2rad(yaw_ticks)) * arrow_length
     dy = -np.cos(np.deg2rad(yaw_ticks)) * arrow_length
-    ax.quiver(yaw_ticks, arrows_y, dx, dy, width=0.005, color='white', scale=None, angles = yaw_ticks - 90)
+    ax.quiver(yaw_ticks, arrows_y, dx, dy, width=0.005, color='white', scale=None, angles=yaw_ticks - 90)
     plt.tight_layout()
-    #plt.show()
-
-
-
-
-def check_shape(arr, expected_shape, msg="Shape mismatch: expected {}, got {}"):
-    """
-    Check if the array has the expected shape.
-
-    Parameters:
-        arr (np.ndarray): The array to check.
-        expected_shape (tuple): The expected shape.
-        msg (str): The error message template. Use `{}` to insert shapes.
-
-    Raises:
-        ValueError: If the shape doesn't match.
-    """
-    if not isinstance(arr, np.ndarray):
-        raise TypeError(f"Expected a numpy array, got {type(arr)}")
-
-    if arr.shape != expected_shape:
-        raise ValueError(msg.format(expected_shape, arr.shape))
-
-
-class Reshaper:
-    def __init__(self, data_array=None):
-        self.dimension_order = ['x', 'y', 'yaw', 'repeats', 'samples', 'ears']
-        self.n_x_positions = None
-        self.n_y_positions = None
-        self.n_yaw_positions = None
-        self.repeats = None
-        self.samples = None
-        self.n_ears = None
-        self.n_components = None
-        if data_array is not None: self.set_dimensions(data_array)
-
-    def get_dimension_index(self, name):
-        return self.dimension_order.index(name)
-
-    def get_dimension(self, name):
-        if name == 'x': return self.n_x_positions
-        if name == 'y': return self.n_y_positions
-        if name == 'yaw': return self.n_yaw_positions
-        if name == 'repeats': return self.repeats
-        if name == 'samples': return self.samples
-        if name == 'ears': return self.n_ears
-        if name == 'components': return self.n_components
-
-    def set_components(self, value):
-        self.n_components = value
-
-    def set_dimensions(self, data_array):
-        shape = data_array.shape
-        self.n_x_positions = shape[self.get_dimension_index('x')]
-        self.n_y_positions = shape[self.get_dimension_index('y')]
-        self.n_yaw_positions = shape[self.get_dimension_index('yaw')]
-        self.repeats = shape[self.get_dimension_index('repeats')]
-        self.samples = shape[self.get_dimension_index('samples')]
-        self.n_ears = shape[self.get_dimension_index('ears')]
-
-    def get_position_dimensions(self):
-        return self.n_x_positions, self.n_y_positions, self.n_yaw_positions
-
-    def get_n_positions(self):
-        dimensions = np.array(self.get_position_dimensions())
-        n = np.prod(dimensions)
-        return n
-
-    def get_within_position_dimensions(self):
-        return self.repeats, self.samples, self.n_ears
-
-    def flatten_data_array(self, data_array):
-        new_array = data_array.reshape(-1, *(self.samples, self.n_ears))
-        new_array = np.concatenate([new_array[..., 0], new_array[..., 1]], axis=-1)
-        return new_array
-
-    def unflatten_transformed(self, transformed, average_repeats=False):
-        n_positions = self.get_n_positions()
-        repeats = self.repeats
-        expected_shape = (n_positions * repeats, self.n_components)
-        check_shape(transformed, expected_shape)
-        new_shape = self.get_position_dimensions() + (self.repeats, self.n_components)
-        new_array = np.reshape(transformed, new_shape)
-        repeat_dimension_index = len(self.get_position_dimensions())  # Get the location of the repeat index in current result
-        if average_repeats: new_array = np.mean(new_array, axis=repeat_dimension_index)
-        return new_array
-
-    def unflatten_reconstructed(self, reconstructed, average_repeats=False):
-        n_positions = self.get_n_positions()
-        repeats = self.repeats
-        expected_shape = (n_positions * repeats, self.samples * 2)
-        check_shape(reconstructed, expected_shape)
-        new_shape = self.get_position_dimensions() + (self.repeats, self.samples * 2)
-        new_array = np.reshape(reconstructed, new_shape)
-        repeat_dimension_index = len(self.get_position_dimensions())  # Get the location of the repeat index in current result
-        if average_repeats: new_array = np.mean(new_array, axis=repeat_dimension_index)
-        return new_array
-
-
-    def unflatten_array(self, array):
-        array = np.copy(array)
-        shape = self.get_position_dimensions()
-        array = np.reshape(array, shape)
-        return array
+    # plt.show()
 
 
 def create_maps(data_array1, data_array2, ys=None, yaws=None):
@@ -307,8 +204,6 @@ def get_component_residuals(transformed):
     all_residuals = np.array(all_residuals)
     sds = np.std(all_residuals, axis=1)
     return all_residuals, sds
-
-
 
 
 def precompute_kde_grid(residuals, x_min=-5, x_max=5, num_points=1000):
@@ -551,8 +446,6 @@ def plot_mat_lines(data):
     for i in range(data.shape[1]):
         color = cmap(i)
         plt.plot(data[:, i], label=f'Column {i}', color=color)
-
-
 
 
 def smooth_2d(matrix, sigma=1.0, mode='reflect'):

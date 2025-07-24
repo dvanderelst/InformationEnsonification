@@ -3,35 +3,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.spatial.distance import cdist
 
-
-def flatten_dims(arr, data_dims, repeat_dim=None, reduce_func=np.mean):
-    data_dims = list(data_dims)
-
-    if repeat_dim is not None and repeat_dim in data_dims:
-        raise ValueError("repeat_dim should not be in data_dims")
-
-    # Assume user gives fastest-changing axis last (C-style convention)
-    # Reverse data_dims to match memory layout
-    data_dims_ordered = list(data_dims[::-1])  # reverse
-
-    all_axes = list(range(arr.ndim))
-    non_data_axes = [ax for ax in all_axes if ax not in data_dims_ordered and ax != repeat_dim]
-    new_order = non_data_axes + data_dims_ordered + ([repeat_dim] if repeat_dim is not None else [])
-    arr = np.transpose(arr, axes=new_order)
-
-    non_data_shape = [arr.shape[i] for i in range(len(non_data_axes))]
-    data_shape = [arr.shape[i] for i in range(len(non_data_axes), len(non_data_axes) + len(data_dims_ordered))]
-    flat_data_dim = int(np.prod(data_shape))
-
-    if repeat_dim is not None:
-        repeat_size = arr.shape[-1]
-        arr = arr.reshape(*non_data_shape, flat_data_dim, repeat_size)
-        return reduce_func(arr, axis=-1)
-    else:
-        arr = arr.reshape(*non_data_shape, flat_data_dim)
-        return arr
-
-
 def distance_matrix(data, compare_dim=0, metric='euclidean'):
     """
     Compute pairwise distances along one spatial dimension of a 4D array (X, Z, A, F).
@@ -123,24 +94,18 @@ def plot_profiles(data, labels, ax=None, colormap=None, x=None, legend=False, **
     Returns:
         ax: the matplotlib Axes object used
     """
-    if ax is None:
-        ax = plt.gca()
-
+    if ax is None: ax = plt.gca()
     data = data.T  # data[i] is the i-th profile
     n_lines, n_points = data.shape
-
     if x is None:
         half = n_points // 2
         x = np.arange(-half, -half + n_points)
-
     if colormap is not None:
         cmap = cm.get_cmap(colormap)
         colors = cmap(np.linspace(0, 1, n_lines))
     else:
         colors = [None] * n_lines
-
     for i, label in enumerate(labels):
         ax.plot(x, data[i], label=str(label), color=colors[i], **kwargs)
-
     if legend: ax.legend()
     return ax

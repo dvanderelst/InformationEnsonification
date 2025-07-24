@@ -10,3 +10,5 @@ library/__pycache__/
 plots/
 
 __pycache__/
+
+logs/

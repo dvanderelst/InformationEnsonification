@@ -27,8 +27,8 @@ yaw_positions = np.linspace(240, 300, 11)
 ping_interval = 50
 robot_verbose = False
 wait_time = 30
-description = 'Set_TargetA1Rep1'
-file_name = 'Set_TargetA1Rep1'
+description = 'Set_NoTargetRep1'
+file_name = 'Set_NoTargetRep1'
 ###########################################
 #file_name = f'P{pole}S{side}R{replication}'
 

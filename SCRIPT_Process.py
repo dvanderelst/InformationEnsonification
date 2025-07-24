@@ -1,4 +1,7 @@
 import matplotlib
+
+import library.Reshaper
+
 matplotlib.use('TkAgg')
 
 import numpy as np
@@ -54,7 +57,7 @@ for sets in [1,2,3]:
 
     ProcessTools.create_maps(set1_array, set2_array)
 
-    shaper = ProcessTools.Reshaper(set1_array_windowed)
+    shaper = library.Reshaper.Reshaper(set1_array_windowed)
 
     flat1 = shaper.flatten_data_array(set1_array_windowed)
     flat2 = shaper.flatten_data_array(set2_array_windowed)
