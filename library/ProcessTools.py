@@ -7,7 +7,18 @@ from scipy.stats import gaussian_kde
 from scipy.special import logsumexp
 from scipy.interpolate import interp1d
 from scipy.ndimage import gaussian_filter
+from pyBat import Acoustics
 
+def scale_data(data, dynamic_range=50):
+    """
+    Scale the data array to a specified dynamic range.
+    """
+    factor = Acoustics.db2ratio(dynamic_range)
+    data = data - np.min(data)
+    data = data / np.max(data)
+    data = data * (factor - 1) + 1  # Scale to [1, factor]
+    data =  20 * np.log10(data)  # Convert to dB scale
+    return data
 
 def plot_matrix(x_pos, yaw_pos, matrix, figsize=None, limits=None):
     matrix = np.copy(matrix)
