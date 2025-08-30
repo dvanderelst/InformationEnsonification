@@ -1,5 +1,5 @@
 import matplotlib
-# matplotlib.use('TkAgg')
+matplotlib.use('TkAgg')
 
 import numpy as np
 from matplotlib import pyplot as plt
@@ -11,11 +11,11 @@ from library import SmoothnessTools
 from library import ProcessTools
 
 ## Settings #########################
-set_name = 'Set_NoTargetRep1.pck'
+set_name = 'Set_FlatRep1.pck'
 start_sample = 40
 end_sample = 125
-dynamic_range = 50
-n_components = 75
+dynamic_range = 30
+n_components = 50
 use_transformation = True
 #####################################
 
@@ -23,7 +23,7 @@ data_set = Read.read_set(set_name)
 data_array = data_set['data_array']
 
 windowed_array = Read.extract_sample_window(data_array, start_sample, end_sample)
-windowed_array = ProcessTools.scale_data(windowed_array, dynamic_range)
+windowed_array = ProcessTools.linear2db(windowed_array, dynamic_range)
 
 #%% Assess the windowing
 full_averaged = np.mean(data_array, axis=(1, 2 ,3, 5))
@@ -36,6 +36,7 @@ plt.title('Full Averaged Data')
 plt.subplot(122)
 plt.imshow(windowed_averaged)
 plt.title('Selected Averaged Data')
+plt.colorbar()
 plt.show()
 
 #%% Create helper objects
@@ -64,7 +65,7 @@ yaw_distance = SmoothnessTools.distance_matrix(position_flattened, compare_dim=2
 yaw_distance = np.squeeze(yaw_distance)
 print('yaw_distance shape:', yaw_distance.shape)
 
-#%% Get the average distance between two x positions, for each yaw position
+#%% Get the average distance between two x positions for each yaw position
 # and get the average distance between two yaw positions, for each x position
 yaw_profiles = SmoothnessTools.diagonal_mean(x_distance)
 x_profiles = SmoothnessTools.diagonal_mean(yaw_distance)
@@ -94,7 +95,7 @@ vmax = np.max(x_distance)
 for i in range(nr_yaw_positions):
     distance_map = x_distance[:, :, i]
     plt.subplot(3, 4, i + 1)
-    plt.imshow(distance_map, cmap='hot', vmin=vmin, vmax=vmax)
+    plt.imshow(distance_map, cmap='magma', vmin=vmin, vmax=vmax)
     plt.xticks([])
     plt.yticks([])
     plt.title('Yaw: ' + str(int(yaw_positions[i])))

@@ -27,8 +27,8 @@ yaw_positions = np.linspace(240, 300, 11)
 ping_interval = 50
 robot_verbose = False
 wait_time = 30
-description = 'Set_NoTargetRep1'
-file_name = 'Set_NoTargetRep1'
+description = 'Set_FlatRep1'
+file_name = 'Set_FlatRep1'
 ###########################################
 #file_name = f'P{pole}S{side}R{replication}'
 
@@ -112,7 +112,7 @@ try:
             delay = random.uniform(0.1, 0.25)
             time.sleep(delay)
             plot = False
-            if i == repeats - 1 and index % 25 == 0: plot = True
+            if i == repeats - 1 and index % 50 == 0: plot = True
             data = R.measure(plot=plot, title=str(position))
             data_array[x_index, y_index, yaw_index, i, :, :] = data
 
@@ -138,8 +138,17 @@ try:
         pickle.dump(data_to_save, file)
         file.close()
     done = True
-    if ping_interval: Message.send('Done: ' + file_name)
+    if ping_interval:
+        Message.send('Done: ' + file_name)
+        # return the robot to the start position
+        world_x = -900
+        world_y = 0
+        world_z = 460
+        world_pitch = 0
+        world_yaw = 0
+        R.set_position(world_x, world_y, world_z, world_yaw, world_pitch)
 
 finally:
     if not done and ping_interval: Message.send('Error occurred')
     print(done)
+

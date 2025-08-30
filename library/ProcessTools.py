@@ -8,8 +8,12 @@ from scipy.special import logsumexp
 from scipy.interpolate import interp1d
 from scipy.ndimage import gaussian_filter
 from pyBat import Acoustics
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.gridspec as gridspec
 
-def scale_data(data, dynamic_range=50):
+
+def linear2db(data, dynamic_range=50):
     """
     Scale the data array to a specified dynamic range.
     """
@@ -17,8 +21,9 @@ def scale_data(data, dynamic_range=50):
     data = data - np.min(data)
     data = data / np.max(data)
     data = data * (factor - 1) + 1  # Scale to [1, factor]
-    data =  20 * np.log10(data)  # Convert to dB scale
+    data = 20 * np.log10(data)  # Convert to dB scale
     return data
+
 
 def plot_matrix(x_pos, yaw_pos, matrix, figsize=None, limits=None):
     matrix = np.copy(matrix)
@@ -62,7 +67,6 @@ def create_maps(data_array1, data_array2, ys=None, yaws=None):
     mean_set1L = means_set1[:, :, 0]
     mean_set1R = means_set1[:, :, 1]
 
-    # concatenate the two sets
     all = np.concatenate([mean_set1L, mean_set1R], axis=0)
     mn = np.min(all)
     mx = np.max(all)
@@ -76,39 +80,46 @@ def create_maps(data_array1, data_array2, ys=None, yaws=None):
     diffL = mean_set1L - mean_set2L
     diffR = mean_set1R - mean_set2R
 
-    plt.figure()
-    plt.subplot(3, 2, 1)
-    plt.imshow(mean_set1L)
-    plt.clim(mn, mx)
-    plt.colorbar()
-    plt.title('Set 1 L')
-    plt.subplot(3, 2, 2)
-    plt.imshow(mean_set1R)
-    plt.clim(mn, mx)
-    plt.colorbar()
-    plt.title('Set 1 R')
-    plt.subplot(3, 2, 3)
-    plt.imshow(mean_set2L)
-    plt.clim(mn, mx)
-    plt.colorbar()
-    plt.title('Set 2 L')
-    plt.subplot(3, 2, 4)
-    plt.imshow(mean_set2R)
-    plt.clim(mn, mx)
-    plt.colorbar()
-    plt.title('Set 2 R')
-    plt.subplot(3, 2, 5)
-    plt.imshow(np.abs(diffL))
-    plt.colorbar()
-    plt.title('Diff L')
-    plt.subplot(3, 2, 6)
-    plt.imshow(np.abs(diffR))
-    plt.colorbar()
-    plt.title('Diff R')
-    # plt.subplot(4, 2, 7)
-    # plt.plot(np.mean(np.abs(diffL), axis=1), label='Mean Diff L')
+    fig, axes = plt.subplots(
+        3, 2, figsize=(10, 6),
+        gridspec_kw={'hspace': 0.01, 'wspace': 0.01}
+    )
 
-    plt.tight_layout()
+    images = [
+        (mean_set1L, mean_set1R, 'Set 1 L', 'Set 1 R', mn, mx),
+        (mean_set2L, mean_set2R, 'Set 2 L', 'Set 2 R', mn, mx),
+        (np.abs(diffL), np.abs(diffR), 'Diff L', 'Diff R', None, None)
+    ]
+
+    for row, (dataL, dataR, titleL, titleR, vmin, vmax) in enumerate(images):
+        imL = axes[row, 0].imshow(dataL, vmin=vmin, vmax=vmax)
+        axes[row, 0].set_title(titleL)
+        axes[row, 0].set_yticks([])
+        if row == 2:
+            axes[row, 0].set_xlabel("X")
+        else:
+            axes[row, 0].set_xticks([])
+
+        imR = axes[row, 1].imshow(dataR, vmin=vmin, vmax=vmax)
+        axes[row, 1].set_title(titleR)
+        axes[row, 1].set_yticks([])
+        if row == 2:
+            axes[row, 1].set_xlabel("X")
+        else:
+            axes[row, 1].set_xticks([])
+
+        # Adjust positions for equal plot size and space for colorbar
+        box1 = axes[row, 0].get_position()
+        box2 = axes[row, 1].get_position()
+        new_width = min(box1.width, box2.width) * 0.85
+
+        axes[row, 0].set_position([box1.x0, box1.y0, new_width, box1.height])
+        axes[row, 1].set_position([box2.x0, box2.y0, new_width, box2.height])
+
+        # Shared colorbar to the right of right-hand plot
+        cax = fig.add_axes([box2.x0 + new_width + 0.01, box2.y0, 0.015, box2.height])
+        fig.colorbar(imR, cax=cax)
+
     plt.show()
 
 
